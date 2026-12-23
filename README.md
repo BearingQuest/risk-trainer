@@ -159,7 +159,7 @@ Claude prepares the fact-check prompt but never calls Perplexity. Nothing approv
 | `/s/<id>` | The exercise form; POST scores it and returns the debrief (R6–R9) |
 | `/responses`, `/about`, `/privacy` | Static pages (R10) |
 
-POST bodies over 32 KB get 413 before parsing, and every POST needs the session's CSRF token. Submissions over `REQUESTS_PER_SESSION_PER_MINUTE` get 429 with `Retry-After: 60`. The app sends every security header itself (CSP, HSTS, nosniff, Referrer-Policy, frame-ancestors).
+POST bodies over 32 KB get 413 before parsing, and every POST needs the session's CSRF token. Submissions over `REQUESTS_PER_SESSION_PER_MINUTE` get 429 with `Retry-After: 60`. The app sends every security header itself on every response, errors included: Content-Security-Policy (with `frame-ancestors 'none'`), Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, X-XSS-Protection (`0`, which turns the legacy browser filter off), Permissions-Policy (camera, microphone, geolocation, payment and USB denied), Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy (both `same-origin`). Every response that doesn't set its own `Cache-Control` gets `no-store`; the versioned static files keep theirs.
 
 In AWS, the Lambda entry point is `risk_trainer.web.lambda_handler.handler` (Mangum, Function URL events). On first invocation it reads both secrets from SSM. When `ORIGIN_VERIFY_PARAM` is set, any request without the matching `X-Origin-Verify` header gets a bare 403, so only CloudFront can reach the app. The slot limit and accept fields use `static/app.js` (first party, no build step), and htmx 2.0.11 is vendored in `static/`.
 

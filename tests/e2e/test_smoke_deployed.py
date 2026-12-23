@@ -38,12 +38,27 @@ def home(client: httpx.Client) -> httpx.Response:
     return client.get("/")
 
 
+PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+
+
+def assert_page_headers(response: httpx.Response) -> None:
+    """R12: the app's own headers reach the visitor. CloudFront's managed policy keeps origin
+    values, so x-xss-protection is "0" and not its "1; mode=block"."""
+    assert response.status_code == 200
+    headers = response.headers
+    assert headers["strict-transport-security"].startswith("max-age=")
+    assert "frame-ancestors 'none'" in headers["content-security-policy"]
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["x-content-type-options"] == "nosniff"
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-xss-protection"] == "0"
+    assert headers["permissions-policy"] == PERMISSIONS_POLICY
+    assert headers["cross-origin-opener-policy"] == "same-origin"
+    assert headers["cross-origin-resource-policy"] == "same-origin"
+
+
 def test_smoke_home_security_headers(home: httpx.Response) -> None:
-    assert home.status_code == 200
-    assert home.headers["strict-transport-security"].startswith("max-age=")
-    assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
-    assert home.headers["x-frame-options"] == "DENY"
-    assert home.headers["x-content-type-options"] == "nosniff"
+    assert_page_headers(home)
 
 
 def test_smoke_http_redirects_to_https(client: httpx.Client, deployed_url: str) -> None:
@@ -60,6 +75,12 @@ def test_smoke_scenario_page_shows_five_findings(
     response = client.get(scenario_hrefs[0])
     assert response.status_code == 200
     assert parse_page(response.text).findings == FINDINGS_PER_SCENARIO
+
+
+def test_smoke_scenario_page_security_headers(client: httpx.Client, home: httpx.Response) -> None:
+    scenario_hrefs = parse_page(home.text).scenario_hrefs
+    assert scenario_hrefs, "the home page lists no scenarios"
+    assert_page_headers(client.get(scenario_hrefs[0]))
 
 
 def test_smoke_stats_page_ok(client: httpx.Client) -> None:

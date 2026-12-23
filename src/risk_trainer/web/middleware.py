@@ -25,15 +25,25 @@ SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",
     "x-frame-options": "DENY",
-    # CloudFront's managed SecurityHeadersPolicy keeps origin values, so the app sets them (R12).
+    # CloudFront's managed SecurityHeadersPolicy keeps origin values (it overrides only
+    # X-Content-Type-Options), so the app sets them (R12). X-XSS-Protection is "0" because the
+    # policy would otherwise add "1; mode=block", and the legacy XSS filter is itself a risk.
     "strict-transport-security": "max-age=31536000",
+    "x-xss-protection": "0",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-resource-policy": "same-origin",
 }
 ORIGIN_VERIFY_HEADER = b"x-origin-verify"
 ErrorRenderer = Callable[[Scope, int, str], Awaitable[tuple[bytes, str]]]
 
 
 class SecurityHeadersMiddleware:
-    """Adds security headers to every response, and Cache-Control: no-store to every POST."""
+    """Adds security headers to every response.
+
+    Cache-Control: no-store goes on every POST, and on any other response that doesn't set its own
+    (the versioned static files do, in web/assets.py).
+    """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -49,7 +59,7 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 for name, value in SECURITY_HEADERS.items():
                     headers[name] = value
-                if is_post:
+                if is_post or "cache-control" not in headers:
                     headers["cache-control"] = "no-store"
             await send(message)
 

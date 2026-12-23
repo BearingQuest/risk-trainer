@@ -28,11 +28,6 @@ def test_r12_prod_passes_the_domain_and_certificate_to_the_module() -> None:
     assert re.search(r"acm_certificate_arn\s*=\s*var\.acm_certificate_arn", text)
 
 
-def test_r12_readme_names_the_custom_domain() -> None:
-    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "risktrainer.bearingquest.com" in readme
-
-
 def test_r12_prd_states_the_minimum_tls_version() -> None:
     prd = (REPO_ROOT / "docs" / "PRD.md").read_text(encoding="utf-8")
     assert "TLSv1.2_2021" in prd

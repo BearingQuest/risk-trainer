@@ -10,6 +10,8 @@ module "app" {
   session_secret_param     = "/risk-trainer/prod/session-secret"
   origin_verify_param      = "/risk-trainer/prod/origin-verify"
   alert_email              = var.alert_email
+  domain_name              = var.domain_name
+  acm_certificate_arn      = var.acm_certificate_arn
 
   lambda_reserved_concurrency     = var.lambda_reserved_concurrency
   requests_per_session_per_minute = var.requests_per_session_per_minute

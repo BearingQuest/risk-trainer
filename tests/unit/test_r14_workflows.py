@@ -104,6 +104,21 @@ def test_r14_smoke_runs_after_apply_read_only() -> None:
     assert guard < runs.index("make smoke")
 
 
+def test_r14_deploy_passes_the_acm_certificate_arn_to_terraform() -> None:
+    workflow = load(DEPLOY)
+    assert workflow["env"]["TF_VAR_acm_certificate_arn"] == "${{ vars.ACM_CERTIFICATE_ARN }}"
+    for name in TERRAFORM_JOBS:
+        assert "TF_VAR_acm_certificate_arn" not in workflow["jobs"][name].get("env", {})
+
+
+def test_r14_plan_and_apply_refuse_an_empty_acm_certificate_arn() -> None:
+    for name in TERRAFORM_JOBS:
+        runs = [s.get("run", "") for s in steps(load(DEPLOY)["jobs"][name])]
+        guard = next(i for i, r in enumerate(runs) if '-z "$TF_VAR_acm_certificate_arn"' in r)
+        assert "exit 1" in runs[guard]
+        assert guard < next(i for i, r in enumerate(runs) if "terraform" in r)
+
+
 def test_r14_smoke_checkout_includes_static_files() -> None:
     smoke = load(DEPLOY)["jobs"]["smoke"]
     (checkout,) = [s for s in steps(smoke) if "checkout" in s.get("uses", "")]

@@ -171,7 +171,7 @@ Terraform lives in `infra/`. The owner applies `infra/bootstrap/` once (state bu
 
 | Resource | Notes |
 |---|---|
-| CloudFront distribution | HTTPS only, default `*.cloudfront.net` domain. AWS-managed policies: CachingDisabled + AllViewerExceptHostHeader for pages, CachingOptimized for `/static/*`, SecurityHeadersPolicy on both. Sends `X-Origin-Verify` from SSM. Standard logging off. |
+| CloudFront distribution | HTTPS only. Serves `risktrainer.bearingquest.com` (alias) with the bootstrap ACM certificate: SNI only (dedicated-IP SSL is paid), minimum protocol `TLSv1.2_2021`. The default `*.cloudfront.net` address still works. DNS is a DNS-only CNAME at Cloudflare (grey cloud, not proxied). AWS-managed policies: CachingDisabled + AllViewerExceptHostHeader for pages, CachingOptimized for `/static/*`, SecurityHeadersPolicy on both. Sends `X-Origin-Verify` from SSM. Standard logging off. |
 | WAF web ACL (us-east-1) | One rate-based rule per client IP. Covered by the Free flat-rate plan after subscription. |
 | Lambda + Function URL | Python 3.14, arm64, 512 MB, 10 s, reserved concurrency `lambda_reserved_concurrency`. Auth `NONE`; the app returns 403 without the CloudFront header. |
 | DynamoDB table | Provisioned 25 RCU / 25 WCU (the always-free allowance for the whole Region), TTL on `expires_at`, deletion protection on. |
@@ -184,6 +184,8 @@ Terraform lives in `infra/`. The owner applies `infra/bootstrap/` once (state bu
 |---|---|---|
 | `alert_email` | none (sensitive) | GitHub secret `ALERT_EMAIL`, as a repository secret (plan job) and a `prod` environment secret (apply job). |
 | `ssm_kms_key_arn` | none | Repository variable `SSM_KMS_KEY_ARN`: `aws kms describe-key --key-id alias/aws/ssm --query KeyMetadata.Arn --output text`. |
+| `acm_certificate_arn` | none | Repository variable `ACM_CERTIFICATE_ARN`: the bootstrap output `acm_certificate_arn`. Must be an ACM certificate ARN in `us-east-1`. The deploy workflow fails before Terraform runs if it is empty. |
+| `domain_name` | `risktrainer.bearingquest.com` | The alias the distribution serves. It must match the certificate's name. |
 | `lambda_zip_path` | `../../../dist/lambda.zip` | Built by `make package` in the workflow. |
 | `lambda_reserved_concurrency` | `5` | `LAMBDA_RESERVED_CONCURRENCY` in the PRD (R13). Needs at least 105 unreserved concurrency in the account. |
 | `requests_per_session_per_minute` | `60` | Passed to the app as `REQUESTS_PER_SESSION_PER_MINUTE`. |
@@ -198,10 +200,10 @@ GitHub configuration it needs:
 
 | Name | Kind | Where |
 |---|---|---|
-| `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `SSM_KMS_KEY_ARN` | variables | repository |
+| `TF_STATE_BUCKET`, `AWS_PLAN_ROLE_ARN`, `SSM_KMS_KEY_ARN`, `ACM_CERTIFICATE_ARN` | variables | repository |
 | `ALERT_EMAIL` | secret | repository (plan) and `prod` environment (apply) |
 | `AWS_DEPLOY_ROLE_ARN` | variable | `prod` environment (required reviewer: owner; branch: `main`) |
-| `SMOKE_BASE_URL` | variable | repository. The deployed `https://<distribution>.cloudfront.net` URL; no default. The smoke job fails if it's unset. Set it with `gh variable set SMOKE_BASE_URL --body "https://<distribution>.cloudfront.net"`. |
+| `SMOKE_BASE_URL` | variable | repository. The deployed URL, `https://risktrainer.bearingquest.com`; no default. The smoke job fails if it's unset. Set it with `gh variable set SMOKE_BASE_URL --body "https://risktrainer.bearingquest.com"`. Before the DNS record exists, use the `https://<distribution>.cloudfront.net` address. |
 
 ### First deploy (owner)
 
@@ -219,11 +221,12 @@ GitHub configuration it needs:
 4. Run the workflow again (Actions, Deploy, Run workflow) and check that the plan shows no changes after the subscription.
 5. Check it by hand:
    ```sh
-   curl -sI https://<distribution>.cloudfront.net/ | grep -iE "strict-transport|content-security|x-content-type|referrer"
-   curl -s -o /dev/null -w "%{http_code}\n" http://<distribution>.cloudfront.net/      # 301 to HTTPS
+   curl -sI https://risktrainer.bearingquest.com/ | grep -iE "strict-transport|content-security|x-content-type|referrer"
+   curl -s -o /dev/null -w "%{http_code}\n" http://risktrainer.bearingquest.com/      # 301 to HTTPS
    curl -s -o /dev/null -w "%{http_code}\n" "$(terraform output -raw function_url)"   # 403
-   make smoke SMOKE_BASE_URL=https://<distribution>.cloudfront.net        # GET only: headers, redirect, scenario page, static caching
+   make smoke SMOKE_BASE_URL=https://risktrainer.bearingquest.com        # GET only: headers, redirect, scenario page, static caching
    ```
+   The name resolves once you add the DNS record in Cloudflare: a CNAME `risktrainer` to the distribution's `*.cloudfront.net` domain (the host in `terraform output -raw url`), DNS only (grey cloud). Until then, use the `*.cloudfront.net` address in the checks above.
 
 ### Rotating secrets
 

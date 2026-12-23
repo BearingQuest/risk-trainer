@@ -30,3 +30,17 @@ provider "aws" {
     }
   }
 }
+
+# CloudFront accepts ACM certificates only from us-east-1, so the certificate in acm.tf uses this alias.
+provider "aws" {
+  alias               = "us_east_1"
+  region              = "us-east-1"
+  allowed_account_ids = [var.account_id]
+
+  default_tags {
+    tags = {
+      project = "risk-trainer"
+      env     = "shared"
+    }
+  }
+}

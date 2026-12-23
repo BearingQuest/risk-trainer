@@ -4,7 +4,7 @@
 |---|---|
 | Working name | Risk Trainer ("Fix Two of Five") |
 | Owner | Dusten Harrison, CISSP |
-| Version | 1.19 — 22 Dec 2026 (pen-test header fixes, R12) |
+| Version | 1.20 — 22 Dec 2026 (custom domain planned, ACM certificate in bootstrap, R12) |
 | Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) in progress; read-only smoke checks run after each deploy; owner self-assessment pen test of 22 Dec 2026 (1 Low, 3 Info) fixed in the headers. |
 | Build path | Claude Code (plan mode) builds; a read-only Claude review agent, CodeQL and Semgrep review each pull request in GitHub Actions; the owner approves. See the Risk Trainer Build Guide. |
 | Cost constraint | $0 beyond the owner's Claude subscription |
@@ -175,6 +175,7 @@ Acceptance criteria use EARS-style phrasing. "The system" means the deployed web
 
 **R12 — Edge and security.**
 - The system SHALL be served only over HTTPS through CloudFront.
+- A custom domain, `risktrainer.bearingquest.com`, is planned. Its ACM certificate (us-east-1, DNS validation, RSA_2048, that one name only) SHALL be requested in `infra/bootstrap/`, not by the deploy role, which SHALL hold no `acm:RequestCertificate`. This changes no behavior yet: the distribution keeps the default CloudFront domain until a later change attaches the certificate.
 - WHERE the AWS account is eligible, the distribution SHALL be subscribed to CloudFront's Free flat-rate plan and SHALL use its included WAF, with a rate-based rule per client IP.
 - IF the account is not eligible, THEN the system SHALL NOT add a paid standalone WAF; it SHALL rely on application rate limits (R13) and Lambda reserved concurrency.
 - Eligibility for the Free flat-rate plan is confirmed when the owner subscribes the distribution to the Free plan, and the owner records the date in `docs/decisions.md`.
@@ -266,7 +267,7 @@ Acceptance criteria use EARS-style phrasing. "The system" means the deployed web
 | Privacy | No accounts and no direct identifiers (name, email, IP address, user agent) in application data. The app keeps a pseudonymous session ID in a signed cookie and records structured choices with a timestamp per attempt (R9). A per-session submission counter, keyed by that random session ID, expires after 2 minutes (R13). Monthly stats totals, not linked to any attempt, expire about 7 months after their month (R22). Free text is not persisted or logged, whether it arrives through the web or MCP. Outside the app: CloudWatch Logs (14 days; request IDs, no IP addresses logged by the app), CloudFront standard logging off, AWS WAF sampled requests (include IP addresses; AWS keeps them for up to 3 hours), and GitHub Actions logs (no learner data). The Privacy page lists each of these with its retention. |
 | Reliability | No runtime dependency on any LLM. The web exercise works whether or not the MCP endpoint exists. |
 | Performance | p95 server time under 500 ms for web routes at demo load (warm). Cold starts of up to about 5 s are acceptable for v1. |
-| Cost | $0 target: AWS always-free limits, CloudFront Free flat-rate plan where eligible, no paid APIs, no custom domain in v1. The hard ceilings in R13 and R15 cap spend; budget alerts only detect drift. |
+| Cost | $0 target: AWS always-free limits, CloudFront Free flat-rate plan where eligible, no paid APIs, no Route 53. The planned custom domain adds no AWS charge: its ACM public certificate is free (requested in bootstrap, R12) and its DNS records stay at Cloudflare. The hard ceilings in R13 and R15 cap spend; budget alerts only detect drift. |
 | Accessibility | WCAG 2.2 AA target: labels on all inputs, visible focus, color never the only signal, usable at 360 px. Text contrast at least 4.5:1, and UI component and focus contrast at least 3:1, in both the light and dark themes. The theme follows the device by default; an Auto/Light/Dark switch persists the choice per browser and is hidden without JavaScript. The sticky remediation-slot bar does not hide the focused element (2.4.11). |
 | Typography and family strip | UI and body text use self-hosted Inter (Latin subset, SIL OFL 1.1), and code and labels use self-hosted IBM Plex Mono (R12). Every page starts with a thin Bearing Quest family strip above the masthead. It holds the full-colour Bearing Quest lockup, a self-hosted static SVG with alt text "Bearing Quest", and the text "project family". The strip has fixed dark colors in both themes, its text is at least 4.5:1 against its background, and it contains nothing focusable, so the skip link stays the first tab stop. The footer carries no family line. Bearing Quest is a project family; the site never describes it as a company. |
 | Maintainability | Python 3.14 (the newest GA Lambda managed runtime as of Oct 2026), fully typed; mypy strict on `risk_trainer/domain` and `risk_trainer/content`; test coverage ≥ 85% on the domain and content packages. |
@@ -334,7 +335,7 @@ v1 launches after groups 5.1–5.3. The scenarios may be drafted in a Claude cha
 - ~~Origin pattern~~ Resolved (v1.6): CloudFront → Lambda Function URL (auth `NONE`), with a secret origin header that the app checks (R12). OAC would need an `x-amz-content-sha256` header on every POST, which plain forms can't send. API Gateway isn't always-free and can't be limited to CloudFront either.
 - ~~Free flat-rate plan with this origin~~ Resolved (v1.7): the distribution uses only plan-supported features (managed policies, 2 cache behaviors, 1 WAF rule, no logging). Confirmed when the owner subscribes (R12).
 - Group 5.5 transport details on Lambda: stateless streamable HTTP with JSON responses; how cold starts affect the connector.
-- Custom domain (Route 53 + ACM) or the default CloudFront domain. Default for v1, because a domain costs money.
+- ~~Custom domain (Route 53 + ACM) or the default CloudFront domain~~ Decided (v1.20, 22 Dec 2026): `risktrainer.bearingquest.com`, with DNS at Cloudflare (no Route 53) and a free ACM certificate requested in `infra/bootstrap/` (R12). The default CloudFront domain stays in use until a later change attaches the certificate to the distribution.
 
 ## 11. Out of scope for v1 (v2 candidates)
 

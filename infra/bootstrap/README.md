@@ -9,6 +9,7 @@ This module creates what the deploy pipeline needs before it can run. The owner 
 | Role `risk-trainer-gha-plan` | Trusted only by `repo:BearingQuest@352613740/risk-trainer@1398551921:ref:refs/heads/main`. Read access to the app resources. On state it can only take the lock file. |
 | Role `risk-trainer-gha-deploy` | Trusted only by `repo:BearingQuest@352613740/risk-trainer@1398551921:environment:prod`. Creates and updates `risk-trainer-*` resources. |
 | Policy `risk-trainer-app-boundary` | Permissions boundary for the app's Lambda role. The deploy role can only create that role with this boundary attached. |
+| ACM certificate for `app_domain_name` (us-east-1) | Viewer certificate for the custom domain (R12). DNS-validated, RSA_2048, no wildcard and no extra names. It's requested here so the deploy role never needs `acm:RequestCertificate`. There's no validation resource, so apply doesn't wait for DNS. |
 
 Guardrails on both roles deny four things:
 - changing the `risk-trainer-gha-*` roles and policies, the boundary or the OIDC provider
@@ -18,7 +19,7 @@ Guardrails on both roles deny four things:
 
 **OIDC subject format.** This repository uses GitHub's immutable subject format, `repo:<owner>@<owner_id>/<name>@<repo_id>:…`, so the trust policies match on the numeric IDs as well as the names (`github_owner_id`, `github_repository_id`). It's safer because names can be reused: if the account or repository is renamed or deleted, someone else could take the old name and mint a token with the old `repo:BearingQuest/risk-trainer:…` subject. They can't get the original IDs. To find the IDs: `gh api repos/BearingQuest/risk-trainer --jq '.owner.id, .id'`.
 
-Everything is in us-east-2, except that the deploy role's WAF permissions name the us-east-1 web ACL ARN, because a CloudFront-scope web ACL must live there.
+Everything is in us-east-2, except that the deploy role's WAF permissions name the us-east-1 web ACL ARN, because a CloudFront-scope web ACL must live there, and the ACM certificate is in us-east-1 (through the `us_east_1` provider alias), because CloudFront accepts certificates only from there.
 
 ## First apply
 
@@ -66,3 +67,18 @@ Run from the repository root, signed in with `aws sso login --profile rt-admin`.
 ## Later changes
 
 The owner edits this module and applies it with `terraform init -backend-config="bucket=${BUCKET}"`, then `terraform plan -out …`, then `terraform apply …`, using `rt-admin`. Tests run in CI with a mocked provider (`terraform -chdir=infra/bootstrap test`), so they make no AWS calls.
+
+## Custom-domain certificate
+
+The certificate covers `app_domain_name` (default `risktrainer.bearingquest.com`; it must be a lowercase hostname under `bearingquest.com`). Set another value with `-var app_domain_name=…` only if the domain changes. Run from `infra/bootstrap`, signed in with `aws sso login --profile rt-admin`.
+
+1. **Apply.** `terraform init -backend-config="bucket=${BUCKET}"`, then `terraform plan -out bootstrap.tfplan` (expect one resource to add, the certificate), read it, then `terraform apply bootstrap.tfplan`. Apply returns at once; the certificate stays `PENDING_VALIDATION` until step 2 is done.
+2. **Add the validation record.** `terraform output acm_validation_record` prints the name, type (`CNAME`) and value. In Cloudflare, add that CNAME to the `bearingquest.com` zone with the proxy off (**DNS only**, grey cloud). **Keep the record permanently:** ACM re-checks it to renew the certificate.
+3. **Wait for `ISSUED`.** Repeat until it prints `ISSUED` (usually a few minutes):
+   ```sh
+   aws acm describe-certificate --region us-east-1 --profile rt-admin \
+     --certificate-arn "$(terraform output -raw acm_certificate_arn)" --query Certificate.Status --output text
+   ```
+4. **Set the repo variable.** `gh variable set ACM_CERTIFICATE_ARN --body "$(terraform output -raw acm_certificate_arn)"`.
+
+The CAA record at `bearingquest.com` must keep `0 issue "amazon.com"`. Without it ACM can't issue or renew the certificate. The other CAA entries that Cloudflare adds can stay.

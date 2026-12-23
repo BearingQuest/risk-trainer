@@ -145,7 +145,7 @@ Claude prepares the fact-check prompt but never calls Perplexity. Nothing approv
 | `DYNAMODB_TABLE` | none | Required when `STORAGE_BACKEND=dynamodb`. |
 | `AWS_REGION` | boto3 default | Region of the DynamoDB table and the SSM parameters. Lambda sets it. |
 | `SESSION_COOKIE_SECURE` | `true` | Sets the cookie's `Secure` flag. `rt preview` turns it off for plain-HTTP localhost. |
-| `PEER_MIN_SAMPLE` | `10` | Attempts on a scenario version before the debrief shows how others answered. |
+| `PEER_MIN_SAMPLE` | `10` | Attempts on a scenario version before the debrief shows how others answered, and before `/stats` shows any figures for it. |
 | `CONTENT_DIR` | `content` | Content root the web app loads approved scenarios from. |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. Logs are JSON with a request ID. |
 
@@ -157,6 +157,7 @@ Claude prepares the fact-check prompt but never calls Perplexity. Nothing approv
 |---|---|
 | `/` | What the exercise is, and the approved scenarios (R5) |
 | `/s/<id>` | The exercise form; POST scores it and returns the debrief (R6–R9) |
+| `/stats` | Learner stats: totals only, over up to six months, and nothing for a scenario until it has `PEER_MIN_SAMPLE` attempts; GET only (R22) |
 | `/responses`, `/about`, `/privacy` | Static pages (R10) |
 
 POST bodies over 32 KB get 413 before parsing, and every POST needs the session's CSRF token. Submissions over `REQUESTS_PER_SESSION_PER_MINUTE` get 429 with `Retry-After: 60`. The app sends every security header itself on every response, errors included: Content-Security-Policy (with `frame-ancestors 'none'`), Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, X-XSS-Protection (`0`, which turns the legacy browser filter off), Permissions-Policy (camera, microphone, geolocation, payment and USB denied), Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy (both `same-origin`). Every response that doesn't set its own `Cache-Control` gets `no-store`; the versioned static files keep theirs.
@@ -194,7 +195,7 @@ Terraform lives in `infra/`. The owner applies `infra/bootstrap/` once (state bu
 
 ## Deploying
 
-`.github/workflows/deploy.yml` runs on every push to `main` (and by hand). **plan** assumes `risk-trainer-gha-plan`, builds the package, and writes `terraform show -no-color` to the job summary after a leak check for the origin secret and alert email. **apply** waits for your approval in the `prod` environment, assumes `risk-trainer-gha-deploy`, rebuilds the (reproducible) package, re-plans and applies. **smoke** runs after a successful apply with `contents: read` only (no environment, no AWS role, no secrets) and makes GET requests to the deployed app: security headers on `/`, the HTTP→HTTPS redirect, a scenario page with five findings, and the stylesheet served `immutable` under this commit's asset version. It never submits a form, so it records no attempts (R9); a unit test fails if a smoke test sends anything but GET. The repository is public, so no plan file or JSON plan is ever uploaded.
+`.github/workflows/deploy.yml` runs on every push to `main` (and by hand). **plan** assumes `risk-trainer-gha-plan`, builds the package, and writes `terraform show -no-color` to the job summary after a leak check for the origin secret and alert email. **apply** waits for your approval in the `prod` environment, assumes `risk-trainer-gha-deploy`, rebuilds the (reproducible) package, re-plans and applies. **smoke** runs after a successful apply with `contents: read` only (no environment, no AWS role, no secrets) and makes GET requests to the deployed app: security headers on `/`, the HTTP→HTTPS redirect, a scenario page with five findings, the `/stats` page, and the stylesheet served `immutable` under this commit's asset version. It never submits a form, so it records no attempts (R9); a unit test fails if a smoke test sends anything but GET. The repository is public, so no plan file or JSON plan is ever uploaded.
 
 GitHub configuration it needs:
 
@@ -224,7 +225,7 @@ GitHub configuration it needs:
    curl -sI https://risktrainer.bearingquest.com/ | grep -iE "strict-transport|content-security|x-content-type|referrer"
    curl -s -o /dev/null -w "%{http_code}\n" http://risktrainer.bearingquest.com/      # 301 to HTTPS
    curl -s -o /dev/null -w "%{http_code}\n" "$(terraform output -raw function_url)"   # 403
-   make smoke SMOKE_BASE_URL=https://risktrainer.bearingquest.com        # GET only: headers, redirect, scenario page, static caching
+   make smoke SMOKE_BASE_URL=https://risktrainer.bearingquest.com        # GET only: headers, redirect, scenario page, stats page, static caching
    ```
    The name resolves once you add the DNS record in Cloudflare: a CNAME `risktrainer` to the distribution's `*.cloudfront.net` domain (the host in `terraform output -raw url`), DNS only (grey cloud). Until then, use the `*.cloudfront.net` address in the checks above.
 

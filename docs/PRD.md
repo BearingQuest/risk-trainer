@@ -4,8 +4,8 @@
 |---|---|
 | Working name | Risk Trainer ("Fix Two of Five") |
 | Owner | Dusten Harrison, CISSP |
-| Version | 1.21 — 22 Dec 2026 (custom domain attached to the distribution: alias, ACM certificate, SNI only, TLSv1.2_2021, R12, R14) |
-| Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) in progress; read-only smoke checks run after each deploy; owner self-assessment pen test of 22 Dec 2026 (1 Low, 3 Info) fixed in the headers. |
+| Version | 1.22 — 23 Dec 2026 (status line only: group 5.6 is built and live; no requirement changed) |
+| Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 and 5.6 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) live since Nov 2026; read-only smoke checks run after each deploy; owner self-assessment pen test of 22 Dec 2026 (1 Low, 3 Info) fixed in the headers. |
 | Build path | Claude Code (plan mode) builds; a read-only Claude review agent, CodeQL and Semgrep review each pull request in GitHub Actions; the owner approves. See the Risk Trainer Build Guide. |
 | Cost constraint | $0 beyond the owner's Claude subscription |
 

@@ -81,4 +81,4 @@ The certificate covers `app_domain_name` (default `risktrainer.bearingquest.com`
    ```
 4. **Set the repo variable.** `gh variable set ACM_CERTIFICATE_ARN --body "$(terraform output -raw acm_certificate_arn)"`.
 
-The CAA record at `bearingquest.com` must keep `0 issue "amazon.com"`. Without it ACM can't issue or renew the certificate. The other CAA entries that Cloudflare adds can stay.
+The CAA record at `bearingquest.com` must keep `0 issue "amazon.com"`. Without it ACM can't issue or renew the certificate. The only other CAA entry is `0 issue "letsencrypt.org"`, for the GitHub Pages site. Cloudflare Universal SSL has been off since 23 Dec 2026, so Cloudflare adds no CAA entries of its own.

@@ -38,6 +38,22 @@ variable "ssm_kms_key_arn" {
   }
 }
 
+variable "domain_name" {
+  description = "Custom domain the distribution serves (alias). DNS stays at Cloudflare, as a DNS-only CNAME to the distribution."
+  type        = string
+  default     = "risktrainer.bearingquest.com"
+}
+
+variable "acm_certificate_arn" {
+  description = "ARN of the ACM certificate for domain_name (bootstrap output acm_certificate_arn). CloudFront takes certificates from us-east-1 only."
+  type        = string
+
+  validation {
+    condition     = can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]{36}$", var.acm_certificate_arn))
+    error_message = "acm_certificate_arn must be an ACM certificate ARN in us-east-1 (bootstrap output acm_certificate_arn)."
+  }
+}
+
 variable "alert_email" {
   description = "Address for alarm and budget emails. From the ALERT_EMAIL GitHub secret; never committed."
   type        = string

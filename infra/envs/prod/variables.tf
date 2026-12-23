@@ -11,6 +11,17 @@ variable "ssm_kms_key_arn" {
   type        = string
 }
 
+variable "domain_name" {
+  description = "Custom domain served by the distribution (R12)."
+  type        = string
+  default     = "risktrainer.bearingquest.com"
+}
+
+variable "acm_certificate_arn" {
+  description = "ARN of the ACM certificate for domain_name. Repository variable ACM_CERTIFICATE_ARN (bootstrap output acm_certificate_arn)."
+  type        = string
+}
+
 variable "alert_email" {
   description = "Alarm and budget email. GitHub secret ALERT_EMAIL."
   type        = string

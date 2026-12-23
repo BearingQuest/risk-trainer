@@ -19,7 +19,7 @@ e2e:
 	uv run pytest -m e2e tests/e2e
 
 # Read-only (GET only) checks against the deployed app (PRD §9 item 4; R14). Runs after every apply;
-# by hand: make smoke SMOKE_BASE_URL=https://<distribution>.cloudfront.net
+# by hand: make smoke SMOKE_BASE_URL=https://risktrainer.bearingquest.com
 smoke:
 	SMOKE_BASE_URL="$(SMOKE_BASE_URL)" uv run pytest -m smoke tests/e2e
 

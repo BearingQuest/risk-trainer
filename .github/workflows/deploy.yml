@@ -24,6 +24,7 @@ env:
   AWS_REGION: us-east-2
   TF_DIR: infra/envs/prod
   TF_VAR_ssm_kms_key_arn: ${{ vars.SSM_KMS_KEY_ARN }}
+  TF_VAR_acm_certificate_arn: ${{ vars.ACM_CERTIFICATE_ARN }}
 
 jobs:
   plan:
@@ -44,6 +45,10 @@ jobs:
         with:
           terraform_version: 1.16.4
           terraform_wrapper: false
+      - name: Require the ACM certificate ARN
+        # Without it the distribution would lose its custom domain, or the plan would fail late.
+        run: |
+          if [ -z "$TF_VAR_acm_certificate_arn" ]; then echo "The ACM_CERTIFICATE_ARN repository variable is not set."; exit 1; fi
       - name: Build the Lambda package (approved scenarios only)
         run: make package
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
@@ -131,6 +136,9 @@ jobs:
         with:
           terraform_version: 1.16.4
           terraform_wrapper: false
+      - name: Require the ACM certificate ARN
+        run: |
+          if [ -z "$TF_VAR_acm_certificate_arn" ]; then echo "The ACM_CERTIFICATE_ARN repository variable is not set."; exit 1; fi
       - name: Build the Lambda package (reproducible, so it matches the reviewed plan)
         run: make package
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0

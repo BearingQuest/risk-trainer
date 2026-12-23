@@ -13,11 +13,9 @@ locals {
   origin_domain = trimsuffix(trimprefix(aws_lambda_function_url.app.function_url, "https://"), "/")
 }
 
-resource "aws_cloudfront_distribution" "app" { # nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
+resource "aws_cloudfront_distribution" "app" {
   # Owner-approved skips (2026-10-06, docs/decisions.md):
   #checkov:skip=CKV2_AWS_32:False positive; the AWS-managed SecurityHeadersPolicy is attached by ID.
-  #checkov:skip=CKV_AWS_174:The default *.cloudfront.net certificate can't set a minimum TLS version; no custom domain in v1 (PRD §10, cost).
-  #checkov:skip=CKV2_AWS_42:No custom domain or certificate in v1 (PRD §10, cost).
   #checkov:skip=CKV_AWS_86:Access logging off by design (Privacy page); the Free plan has no log delivery.
   #checkov:skip=CKV_AWS_374:Public learning site; no geo restriction.
   #checkov:skip=CKV_AWS_305:/ is a dynamic Lambda route; no default root object.
@@ -28,6 +26,7 @@ resource "aws_cloudfront_distribution" "app" { # nosemgrep: terraform.aws.securi
   is_ipv6_enabled = true
   http_version    = "http2and3"
   web_acl_id      = aws_wafv2_web_acl.app.arn
+  aliases         = [var.domain_name]
 
   origin {
     origin_id   = local.origin_id
@@ -78,8 +77,12 @@ resource "aws_cloudfront_distribution" "app" { # nosemgrep: terraform.aws.securi
     }
   }
 
-  # The default *.cloudfront.net certificate (no custom domain in v1, PRD §10).
+  # The bootstrap ACM certificate (us-east-1) for var.domain_name (R12, PRD §10). SNI only: "vip"
+  # is a paid dedicated IP and the Free plan doesn't support it. The *.cloudfront.net address
+  # keeps working, because the distribution's own domain name is unaffected by the alias.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = var.acm_certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 }

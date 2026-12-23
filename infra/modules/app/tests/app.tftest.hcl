@@ -88,6 +88,7 @@ variables {
   lambda_zip_path          = "tests/lambda-stub.bin"
   permissions_boundary_arn = "arn:aws:iam::111122223333:policy/risk-trainer-app-boundary"
   ssm_kms_key_arn          = "arn:aws:kms:us-east-2:111122223333:key/00000000-0000-0000-0000-000000000000"
+  acm_certificate_arn      = "arn:aws:acm:us-east-1:111122223333:certificate/00000000-0000-0000-0000-000000000000"
   session_secret_param     = "/risk-trainer/prod/session-secret"
   origin_verify_param      = "/risk-trainer/prod/origin-verify"
   alert_email              = "owner@example.com"
@@ -135,6 +136,55 @@ run "r12_https_and_managed_policies" {
     )
     error_message = "The only origin is the Function URL, over HTTPS."
   }
+}
+
+run "r12_custom_domain_alias_and_certificate" {
+  command = apply
+
+  assert {
+    condition     = aws_cloudfront_distribution.app.aliases == toset(["risktrainer.bearingquest.com"])
+    error_message = "The distribution must serve risktrainer.bearingquest.com (the domain_name default)."
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_distribution.app.viewer_certificate).acm_certificate_arn == "arn:aws:acm:us-east-1:111122223333:certificate/00000000-0000-0000-0000-000000000000"
+    error_message = "The viewer certificate must be the ACM certificate passed in."
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_distribution.app.viewer_certificate).ssl_support_method == "sni-only"
+    error_message = "SNI only: vip is a paid dedicated IP and the Free plan doesn't support it."
+  }
+
+  assert {
+    condition     = one(aws_cloudfront_distribution.app.viewer_certificate).minimum_protocol_version == "TLSv1.2_2021"
+    error_message = "The minimum viewer protocol must be TLSv1.2_2021."
+  }
+
+  assert {
+    condition     = !coalesce(one(aws_cloudfront_distribution.app.viewer_certificate).cloudfront_default_certificate, false)
+    error_message = "The default *.cloudfront.net certificate must not be set; it can't coexist with the ACM certificate."
+  }
+}
+
+run "r12_acm_certificate_in_another_region_refused" {
+  command = plan
+
+  variables {
+    acm_certificate_arn = "arn:aws:acm:us-east-2:111122223333:certificate/00000000-0000-0000-0000-000000000000"
+  }
+
+  expect_failures = [var.acm_certificate_arn]
+}
+
+run "r12_acm_certificate_malformed_refused" {
+  command = plan
+
+  variables {
+    acm_certificate_arn = "not-an-arn"
+  }
+
+  expect_failures = [var.acm_certificate_arn]
 }
 
 run "r12_origin_header_and_waf" {

@@ -58,3 +58,14 @@ variable "state_bucket_name" {
   type        = string
   default     = null
 }
+
+variable "app_domain_name" {
+  description = "Hostname the app is served from. The ACM certificate covers exactly this name."
+  type        = string
+  default     = "risktrainer.bearingquest.com"
+
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+bearingquest\\.com$", var.app_domain_name))
+    error_message = "app_domain_name must be a lowercase hostname under bearingquest.com (not the apex, no wildcard)."
+  }
+}

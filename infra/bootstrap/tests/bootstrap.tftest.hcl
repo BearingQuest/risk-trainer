@@ -27,6 +27,26 @@ mock_provider "aws" {
   }
 }
 
+# The certificate lives in us-east-1 through the aliased provider. A mock provider doesn't
+# evaluate provider settings, so the region itself is asserted in tests/unit/test_r14_bootstrap.py.
+mock_provider "aws" {
+  alias = "us_east_1"
+
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:us-east-1:111122223333:certificate/00000000-0000-0000-0000-000000000000"
+      domain_validation_options = [
+        {
+          domain_name           = "risktrainer.bearingquest.com"
+          resource_record_name  = "_0123456789abcdef.risktrainer.bearingquest.com."
+          resource_record_type  = "CNAME"
+          resource_record_value = "_fedcba9876543210.acm-validations.aws."
+        },
+      ]
+    }
+  }
+}
+
 variables {
   account_id = "111122223333"
 }
@@ -257,5 +277,127 @@ run "r14_iam_escalation_guardrails" {
       s.Effect == "Allow" && s.Resource != "*" && !strcontains(jsonencode(s.Action), "*")
     ])
     error_message = "Boundary statements must name resources and actions without wildcards."
+  }
+}
+
+# Not asserted here (see tests/unit/test_r14_bootstrap.py): the us-east-1 region of the alias,
+# create_before_destroy, the absence of subject alternative names and of a validation resource.
+run "r12_acm_certificate_shape" {
+  command = apply
+
+  assert {
+    condition     = aws_acm_certificate.this.domain_name == "risktrainer.bearingquest.com"
+    error_message = "The certificate must cover exactly the default app domain."
+  }
+
+  assert {
+    condition     = aws_acm_certificate.this.validation_method == "DNS"
+    error_message = "The certificate must use DNS validation."
+  }
+
+  assert {
+    condition     = aws_acm_certificate.this.key_algorithm == "RSA_2048"
+    error_message = "The certificate must use RSA_2048, the largest key CloudFront accepts."
+  }
+
+  assert {
+    condition     = output.acm_certificate_arn == aws_acm_certificate.this.arn
+    error_message = "acm_certificate_arn must output the certificate ARN."
+  }
+
+  assert {
+    condition = output.acm_validation_record == {
+      name  = "_0123456789abcdef.risktrainer.bearingquest.com."
+      type  = "CNAME"
+      value = "_fedcba9876543210.acm-validations.aws."
+    }
+    error_message = "acm_validation_record must output the name, type and value of the validation record."
+  }
+}
+
+run "r12_app_domain_override" {
+  command = apply
+
+  variables {
+    app_domain_name = "learn.bearingquest.com"
+  }
+
+  assert {
+    condition     = aws_acm_certificate.this.domain_name == "learn.bearingquest.com"
+    error_message = "The certificate must follow app_domain_name."
+  }
+}
+
+run "r12_app_domain_rejects_uppercase" {
+  command = plan
+
+  variables {
+    app_domain_name = "RiskTrainer.bearingquest.com"
+  }
+
+  expect_failures = [var.app_domain_name]
+}
+
+run "r12_app_domain_rejects_other_domain" {
+  command = plan
+
+  variables {
+    app_domain_name = "risktrainer.example.com"
+  }
+
+  expect_failures = [var.app_domain_name]
+}
+
+run "r12_app_domain_rejects_lookalike_suffix" {
+  command = plan
+
+  variables {
+    app_domain_name = "risktrainer.evilbearingquest.com"
+  }
+
+  expect_failures = [var.app_domain_name]
+}
+
+run "r12_app_domain_rejects_apex" {
+  command = plan
+
+  variables {
+    app_domain_name = "bearingquest.com"
+  }
+
+  expect_failures = [var.app_domain_name]
+}
+
+run "r12_app_domain_rejects_wildcard" {
+  command = plan
+
+  variables {
+    app_domain_name = "*.bearingquest.com"
+  }
+
+  expect_failures = [var.app_domain_name]
+}
+
+# The deploy role gets no acm:RequestCertificate: the owner requests the certificate here, in
+# bootstrap. Docs checked 2026-12-22 name no acm: permission for attaching a certificate through
+# UpdateDistribution (docs/decisions.md), so none is granted.
+run "r14_no_acm_issuance_for_pipeline" {
+  command = apply
+
+  assert {
+    condition = alltrue(flatten([
+      for p in concat(
+        [aws_iam_policy.read, aws_iam_policy.deploy, aws_iam_policy.guardrails, aws_iam_policy.app_boundary],
+        values(aws_iam_policy.state),
+        ) : [
+        for s in jsondecode(p.policy).Statement :
+        length(setintersection(
+          toset([for a in flatten([s.Action]) : lower(a)]),
+          toset(["*", "acm:*", "acm:requestcertificate", "acm:importcertificate", "acm:deletecertificate"]),
+        )) == 0
+        if s.Effect == "Allow"
+      ]
+    ]))
+    error_message = "No bootstrap policy may allow requesting, importing or deleting ACM certificates."
   }
 }

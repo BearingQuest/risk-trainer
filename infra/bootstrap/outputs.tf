@@ -17,3 +17,19 @@ output "app_boundary_arn" {
   description = "Permissions boundary the app module must attach to the Lambda role."
   value       = aws_iam_policy.app_boundary.arn
 }
+
+output "acm_certificate_arn" {
+  description = "ARN of the us-east-1 certificate for app_domain_name. Repo variable ACM_CERTIFICATE_ARN, once its status is ISSUED."
+  value       = aws_acm_certificate.this.arn
+}
+
+output "acm_validation_record" {
+  description = "DNS record that validates the certificate: add it in Cloudflare as a CNAME (DNS only) and keep it for renewals."
+  value = one([
+    for o in aws_acm_certificate.this.domain_validation_options : {
+      name  = o.resource_record_name
+      type  = o.resource_record_type
+      value = o.resource_record_value
+    }
+  ])
+}

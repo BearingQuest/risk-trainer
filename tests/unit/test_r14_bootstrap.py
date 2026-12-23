@@ -62,3 +62,72 @@ def test_r14_iac_job_runs_terraform_test() -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     iac_steps = " ".join(step.get("run", "") for step in workflow["jobs"]["iac"]["steps"])
     assert 'terraform -chdir="$dir" test' in iac_steps
+
+
+# R12 — the custom-domain certificate. `terraform test` runs on a mocked provider, so it can't see
+# the alias region, lifecycle blocks, absent arguments or absent resources; they're checked here.
+
+
+def aws_providers() -> tuple[str, str]:
+    """The default aws provider block and the one with alias us_east_1, in that order."""
+    blocks = hcl_blocks(bootstrap_text(), r'provider\s+"aws"\s*\{')
+    plain = [b for b in blocks if "alias" not in b]
+    aliased = [b for b in blocks if re.search(r'alias\s*=\s*"us_east_1"', b)]
+    assert len(blocks) == 2 and len(plain) == 1 and len(aliased) == 1
+    return plain[0], aliased[0]
+
+
+def acm_certificate() -> str:
+    (cert,) = hcl_blocks(bootstrap_text(), r'resource\s+"aws_acm_certificate"\s+"this"\s*\{')
+    return cert
+
+
+def test_r12_acm_provider_alias_is_us_east_1_in_the_same_account() -> None:
+    default, aliased = aws_providers()
+    assert re.search(r'region\s*=\s*"us-east-1"', aliased)
+    assert re.search(r"region\s*=\s*var\.region", default)
+    for block in (default, aliased):
+        assert re.search(r"allowed_account_ids\s*=\s*\[var\.account_id\]", block)
+    (default_tags,) = hcl_blocks(default, r"default_tags\s*\{")
+    (aliased_tags,) = hcl_blocks(aliased, r"default_tags\s*\{")
+    assert re.sub(r"\s+", " ", default_tags) == re.sub(r"\s+", " ", aliased_tags)
+
+
+def test_r12_acm_certificate_is_requested_in_us_east_1() -> None:
+    assert re.search(r"provider\s*=\s*aws\.us_east_1", acm_certificate())
+
+
+def test_r12_acm_certificate_settings() -> None:
+    cert = acm_certificate()
+    assert re.search(r"domain_name\s*=\s*var\.app_domain_name", cert)
+    assert re.search(r'validation_method\s*=\s*"DNS"', cert)
+    assert re.search(r'key_algorithm\s*=\s*"RSA_2048"', cert)
+    assert "subject_alternative_names" not in cert
+    (lifecycle,) = hcl_blocks(cert, r"lifecycle\s*\{")
+    assert re.search(r"create_before_destroy\s*=\s*true", lifecycle)
+
+
+def test_r12_app_domain_default_and_validation() -> None:
+    (variable,) = hcl_blocks(bootstrap_text(), r'variable\s+"app_domain_name"\s*\{')
+    assert re.search(r'default\s*=\s*"risktrainer\.bearingquest\.com"', variable)
+    assert "*" not in variable.split("validation")[0], "no wildcard default"
+    assert r"bearingquest\\.com$" in variable, "the validation pins the parent domain"
+
+
+def test_r12_one_certificate_and_no_validation_resource() -> None:
+    text = bootstrap_text()
+    assert len(re.findall(r'resource\s+"aws_acm_certificate"', text)) == 1
+    # Apply must not wait for the DNS record the owner adds by hand.
+    assert not re.search(r'resource\s+"aws_acm_certificate_validation"', text)
+
+
+def test_r12_acm_outputs() -> None:
+    text = bootstrap_text()
+    (arn,) = hcl_blocks(text, r'output\s+"acm_certificate_arn"\s*\{')
+    assert re.search(r"value\s*=\s*aws_acm_certificate\.this\.arn", arn)
+    (record,) = hcl_blocks(text, r'output\s+"acm_validation_record"\s*\{')
+    assert "aws_acm_certificate.this.domain_validation_options" in record
+    for field in ("resource_record_name", "resource_record_type", "resource_record_value"):
+        assert field in record
+    for block in (arn, record):
+        assert "sensitive" not in block, "neither output is a secret"

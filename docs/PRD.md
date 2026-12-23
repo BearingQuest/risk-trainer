@@ -4,8 +4,8 @@
 |---|---|
 | Working name | Risk Trainer ("Fix Two of Five") |
 | Owner | Dusten Harrison, CISSP |
-| Version | 1.18 — 17 Nov 2026 (engineering baseline 2.0 CI controls, R14) |
-| Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) in progress; read-only smoke checks run after each deploy. |
+| Version | 1.19 — 22 Dec 2026 (pen-test header fixes, R12) |
+| Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) in progress; read-only smoke checks run after each deploy; owner self-assessment pen test of 22 Dec 2026 (1 Low, 3 Info) fixed in the headers. |
 | Build path | Claude Code (plan mode) builds; a read-only Claude review agent, CodeQL and Semgrep review each pull request in GitHub Actions; the owner approves. See the Risk Trainer Build Guide. |
 | Cost constraint | $0 beyond the owner's Claude subscription |
 
@@ -178,7 +178,9 @@ Acceptance criteria use EARS-style phrasing. "The system" means the deployed web
 - WHERE the AWS account is eligible, the distribution SHALL be subscribed to CloudFront's Free flat-rate plan and SHALL use its included WAF, with a rate-based rule per client IP.
 - IF the account is not eligible, THEN the system SHALL NOT add a paid standalone WAF; it SHALL rely on application rate limits (R13) and Lambda reserved concurrency.
 - Eligibility for the Free flat-rate plan is confirmed when the owner subscribes the distribution to the Free plan, and the owner records the date in `docs/decisions.md`.
-- The application SHALL send HSTS, a strict Content-Security-Policy (no inline scripts, no third-party script origins), X-Content-Type-Options, Referrer-Policy and frame-ancestors 'none' on every response. CloudFront SHALL attach the AWS-managed SecurityHeadersPolicy as a backstop. (The Free flat-rate plan allows only AWS-managed response-headers policies, and the managed policy keeps the origin's values.)
+- The application SHALL send HSTS, a strict Content-Security-Policy (no inline scripts, no third-party script origins), X-Content-Type-Options, Referrer-Policy and frame-ancestors 'none' on every response, error pages included. CloudFront SHALL attach the AWS-managed SecurityHeadersPolicy as a backstop. (The Free flat-rate plan allows only AWS-managed response-headers policies, and the managed policy keeps the origin's values except for X-Content-Type-Options.)
+- The application SHALL also send `X-XSS-Protection: 0` (so the managed policy's `1; mode=block` never reaches a visitor), `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin` on every response.
+- Every response that does not set its own `Cache-Control` SHALL carry `Cache-Control: no-store`. The content-versioned static files keep their own header (immutable for the current version, `no-store` for any other version).
 - Fonts SHALL be self-hosted; pages SHALL load no third-party font or script origins. Static assets SHALL be served under a content-versioned path with a long-lived immutable cache header, so a deploy isn't served stale from the edge cache.
 - The application origin (a Lambda Function URL) SHALL reject with HTTP 403 every request that does not carry the secret origin header CloudFront adds, before reading the session or the body. The header value SHALL be an SSM SecureString, and the app SHALL refuse to start in Lambda without it.
 

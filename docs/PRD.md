@@ -4,7 +4,7 @@
 |---|---|
 | Working name | Risk Trainer ("Fix Two of Five") |
 | Owner | Dusten Harrison, CISSP |
-| Version | 1.22 — 23 Dec 2026 (status line only: group 5.6 is built and live; no requirement changed) |
+| Version | 1.23 — 30 Dec 2026 (section 1 and the treatment vocabulary line no longer refer to a lesson; no requirement changed) |
 | Status | Owner-reviewed and spec-reviewed; groups 5.1–5.4 and 5.6 built; v1 launched 6 Oct 2026; v1.1 complete (7 approved scenarios); group 5.6 (public stats, v1.3) live since Nov 2026; read-only smoke checks run after each deploy; owner self-assessment pen test of 22 Dec 2026 (1 Low, 3 Info) fixed in the headers. |
 | Build path | Claude Code (plan mode) builds; a read-only Claude review agent, CodeQL and Semgrep review each pull request in GitHub Actions; the owner approves. See the Risk Trainer Build Guide. |
 | Cost constraint | $0 beyond the owner's Claude subscription |
@@ -24,7 +24,7 @@ Risk Trainer is a hosted, no-login web app that teaches security risk prioritiza
 
 The app itself makes no LLM calls. The owner drafts scenarios with Claude, in a chat for the launch set and through a local authoring MCP server after launch (group 5.4), and approves every one by hand.
 
-It is the interactive companion to the owner's recorded lesson "Why We Don't Fix Everything: How Security Teams Prioritize Risk." It is aligned to CISSP Domain 1 (Security and Risk Management) concepts.
+It is aligned to CISSP Domain 1 (Security and Risk Management) concepts.
 
 ## 2. Goals and non-goals
 
@@ -57,7 +57,7 @@ It is the interactive companion to the owner's recorded lesson "Why We Don't Fix
 ## 4. Core concepts
 
 ### 4.1 Risk treatments
-The treatment set uses CISSP exam terminology, with the owner's lesson vocabulary shown as aliases:
+The treatment set uses CISSP exam terminology, with plain-language terms shown as aliases:
 
 | Code | UI label | Meaning |
 |---|---|---|
